@@ -99,6 +99,20 @@ async def test_unknown_names_are_rejected(pump: LgHeatPump) -> None:
         pump.set_served_limits(["compressor_modulation_limit", "silent_mode"])
 
 
+async def test_an_excluded_limit_is_neither_served_nor_probed(limited: MockModbusUnit) -> None:
+    """``excluded_datapoints`` rules a limit out, as it does for every other datapoint."""
+    pump = LgHeatPump(limited, excluded_datapoints=["power_limit"])
+    limited.read_events.clear()
+
+    assert await pump.async_probe_limit("power_limit") is False
+    assert _reads(limited) == []  # no request, so no timeout on a silent unit
+
+    pump.set_served_limits(["compressor_modulation_limit", "power_limit", "power_limit_enable"])
+    assert pump.served_limits == ("compressor_modulation_limit", "power_limit_enable")
+    await pump.async_update_settings()
+    assert ("holding", 24) not in {(r[0], r[1]) for r in _reads(limited)}
+
+
 async def test_served_limits_are_polled_with_the_settings(pump: LgHeatPump, limited: MockModbusUnit) -> None:
     pump.set_served_limits(["power_limit_enable", "compressor_modulation_limit"])
     limited.read_events.clear()

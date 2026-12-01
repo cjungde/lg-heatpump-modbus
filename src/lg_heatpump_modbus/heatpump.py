@@ -122,6 +122,14 @@ class LgHeatPump:
     def set_served_limits(self, names: Iterable[str]) -> None:
         """Declare which optional limits this unit serves; only those are polled.
 
+        This is what the unit answered, which cannot be known beforehand: of three
+        known units no two agree on these registers, so the limits start out
+        unserved. ``model.serves()`` and ``excluded_datapoints`` are the opposite
+        kind of knowledge, fixed in advance (what the model defines and what the
+        user opted out) and applied to every sub-system when the heat pump is
+        built. A limit those rule out is dropped here as well, as ``restrict()``
+        would drop it, so an opted-out limit is never polled.
+
         Nothing is polled until this is called, so a consumer that never probes
         sees no extra traffic. Raises ``ValueError`` for a name that is not one
         of :data:`~lg_heatpump_modbus.subsystems.limits.LIMIT_DATAPOINTS`.
@@ -129,7 +137,7 @@ class LgHeatPump:
         wanted = set(names)
         if unknown := wanted - set(LIMIT_DATAPOINTS):
             raise ValueError(f"unknown limit(s): {', '.join(sorted(unknown))}")
-        self._served_limits = tuple(n for n in LIMIT_DATAPOINTS if n in wanted)
+        self._served_limits = tuple(n for n in LIMIT_DATAPOINTS if n in wanted and self.serves(n))
         self.limits = self._build_limits(self._served_limits)
 
     async def async_probe_limit(self, name: str) -> bool | None:
@@ -141,11 +149,15 @@ class LgHeatPump:
         that is how these units answer an address they lack; a caller must only
         probe right after a poll that proved the link alive, or a dead gateway
         is remembered as missing hardware. Each probe reads one register, so a
-        silent one costs one request timeout.
+        silent one costs one request timeout. A limit the model or
+        ``excluded_datapoints`` rules out is reported as not served without
+        asking the unit.
         """
         if name not in LIMIT_DATAPOINTS:
             raise ValueError(f"unknown limit: {name}")
-        probe = Limits(self._unit)
+        if not self.serves(name):
+            return False
+        probe = Limits(self._unit)  # a disposable instance so probing never mutates self.limits's served set
         probe.restrict_fields([name])
         try:
             await probe.async_update(notify=False)
