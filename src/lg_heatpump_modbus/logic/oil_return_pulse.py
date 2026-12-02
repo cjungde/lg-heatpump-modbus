@@ -1,13 +1,13 @@
 """The oil return pulse (ORP): when it comes, when it is running, when it is over.
 
-The name follows lg-heatpump/meta discussion 3; the same event is also called the
-flush pulse (German: Spülpuls).
-
 Every so often the unit runs the compressor up to 60 Hz for about a minute. It
 is returning oil from the refrigerant circuit to the compressor, and it is
 normal -- but it ends a heating run, so it looks like short cycling to anyone
 watching the compressor, and it is the one event an outside controller wants to
 know about in advance.
+
+The name follows lg-heatpump/meta discussion 3; the same event is also called the
+flush pulse (German: Spülpuls).
 
 THE TRIGGER, measured rather than assumed. On a HN1639HC NK0 over seven days,
 29 pulses: the unit runs an ORP after **60.5 minutes of uninterrupted running at or

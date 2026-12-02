@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-import lg_heatpump_modbus.logic.oil_return_pulse as fp
+import lg_heatpump_modbus.logic.oil_return_pulse as orp
 
 DATA = Path(__file__).parent / "data"
 
@@ -25,8 +25,8 @@ T0 = datetime(2026, 10, 18, 8, 0, 0, tzinfo=UTC)
 POLL = timedelta(seconds=10)
 
 
-def _tracker(**kwargs: int | float) -> fp.OilReturnPulseTracker:
-    return fp.OilReturnPulseTracker(config=fp.OilReturnPulseConfig(**kwargs))
+def _tracker(**kwargs: int | float) -> orp.OilReturnPulseTracker:
+    return orp.OilReturnPulseTracker(config=orp.OilReturnPulseConfig(**kwargs))
 
 
 def _run(tracker, samples, start=T0, step=POLL):
@@ -95,7 +95,7 @@ def test_the_ramp_is_not_counted_as_run_up() -> None:
     t = _tracker()
     events = _run(t, _hold(1500, 60) + [1140, 1680, 2280, 2880, 3600])
     kinds = [e for _, evs in events for e in evs]
-    assert fp.EVENT_STARTED in kinds
+    assert orp.EVENT_STARTED in kinds
     # 1680 already leaves the band, so the clock stopped before the pulse was
     # recognised; the runtime recorded with the pulse is the one at that point.
     assert t.pulse_active
@@ -113,7 +113,7 @@ def test_the_pulse_is_announced_before_it_arrives() -> None:
     t = _tracker()
     events = _run(t, _hold(1500, 59))
     kinds = [e for _, evs in events for e in evs]
-    assert kinds == [fp.EVENT_IMMINENT]
+    assert kinds == [orp.EVENT_IMMINENT]
 
     ((fired_at, _),) = events
     assert round((fired_at - T0).total_seconds() / 60, 1) == 57.5
@@ -122,14 +122,14 @@ def test_the_pulse_is_announced_before_it_arrives() -> None:
 def test_the_announcement_is_made_once_not_every_poll() -> None:
     t = _tracker()
     events = _run(t, _hold(1500, 60))
-    assert [e for _, evs in events for e in evs].count(fp.EVENT_IMMINENT) == 1
+    assert [e for _, evs in events for e in evs].count(orp.EVENT_IMMINENT) == 1
 
 
 def test_a_reset_rearms_the_announcement() -> None:
     t = _tracker()
     _run(t, _hold(1500, 59) + [0])
     events = _run(t, _hold(1500, 59), start=T0 + timedelta(minutes=70))
-    assert [e for _, evs in events for e in evs] == [fp.EVENT_IMMINENT]
+    assert [e for _, evs in events for e in evs] == [orp.EVENT_IMMINENT]
 
 
 def test_expected_time_is_the_measured_sixty_and_a_half_minutes() -> None:
@@ -149,7 +149,7 @@ def test_a_complete_pulse_is_recorded() -> None:
     samples = _hold(1500, 60) + _hold(3600, 1) + [1500]
     events = _run(t, samples)
     kinds = [e for _, evs in events for e in evs]
-    assert kinds == [fp.EVENT_IMMINENT, fp.EVENT_STARTED, fp.EVENT_FINISHED]
+    assert kinds == [orp.EVENT_IMMINENT, orp.EVENT_STARTED, orp.EVENT_FINISHED]
 
     record = t.last_pulse
     assert record is not None
@@ -206,7 +206,7 @@ def test_a_slow_climb_after_a_defrost_is_not_a_pulse() -> None:
     t = _tracker()
     samples = [1500, 2100, 2400] + [2400] * 10 + [2640, 3120, 3420]
     events = _run(t, samples)
-    assert fp.EVENT_STARTED not in [e for _, evs in events for e in evs]
+    assert orp.EVENT_STARTED not in [e for _, evs in events for e in evs]
     assert not t.pulse_active
 
 
@@ -232,8 +232,8 @@ def test_a_defrost_is_not_reported_as_a_pulse() -> None:
     samples = _hold(1500, 60) + [(4020, {"defrosting": True})] * 9 + [(1500, {"defrosting": False})]
     events = _run(t, samples)
     kinds = [e for _, evs in events for e in evs]
-    assert fp.EVENT_STARTED not in kinds
-    assert fp.EVENT_FINISHED not in kinds
+    assert orp.EVENT_STARTED not in kinds
+    assert orp.EVENT_FINISHED not in kinds
     assert t.last_pulse is None
 
 
@@ -311,26 +311,26 @@ def test_a_stop_after_the_warning_cancels_it() -> None:
     """Whoever acted on the warning must hear that no pulse is coming."""
     t = _tracker()
     events = _run(t, _hold(1500, 59) + [0, 0])
-    assert _kinds(events) == [fp.EVENT_IMMINENT, fp.EVENT_CANCELLED]
+    assert _kinds(events) == [orp.EVENT_IMMINENT, orp.EVENT_CANCELLED]
 
 
 def test_leaving_the_band_without_a_ramp_cancels_the_warning() -> None:
     """Up to 1800 rpm and staying there: the 90 s for a ramp run out."""
     t = _tracker()
     events = _run(t, _hold(1500, 59) + _hold(1800, 3))
-    assert _kinds(events) == [fp.EVENT_IMMINENT, fp.EVENT_CANCELLED]
+    assert _kinds(events) == [orp.EVENT_IMMINENT, orp.EVENT_CANCELLED]
 
 
 def test_a_defrost_after_the_warning_cancels_it() -> None:
     t = _tracker()
     events = _run(t, _hold(1500, 59) + [(4020, {"defrosting": True})] * 3)
-    assert _kinds(events) == [fp.EVENT_IMMINENT, fp.EVENT_CANCELLED]
+    assert _kinds(events) == [orp.EVENT_IMMINENT, orp.EVENT_CANCELLED]
 
 
 def test_a_real_pulse_is_never_cancelled() -> None:
     t = _tracker()
     events = _run(t, _hold(1500, 60) + [960] + RAMP + [3600, 3600, 3300, 1620, 900])
-    assert _kinds(events) == [fp.EVENT_IMMINENT, fp.EVENT_STARTED, fp.EVENT_FINISHED]
+    assert _kinds(events) == [orp.EVENT_IMMINENT, orp.EVENT_STARTED, orp.EVENT_FINISHED]
 
 
 def test_nothing_is_cancelled_without_a_warning() -> None:
@@ -346,8 +346,8 @@ def test_a_climb_far_longer_than_an_orp_is_dropped() -> None:
     """
     t = _tracker()
     events = _run(t, _hold(1500, 59) + [960] + RAMP + _hold(3300, 8) + [1500])
-    assert fp.EVENT_FINISHED not in _kinds(events)
-    assert _kinds(events)[-1] == fp.EVENT_CANCELLED
+    assert orp.EVENT_FINISHED not in _kinds(events)
+    assert _kinds(events)[-1] == orp.EVENT_CANCELLED
     assert t.last_pulse is None
 
 
@@ -395,7 +395,7 @@ def test_replay_over_48_recorded_hours_finds_every_logged_pulse(poll_seconds: in
     logged = [_utc(r["pulse_logged_utc"]) for r in _data_rows("orp_logged.csv")]
     assert len(logged) == 30
 
-    tracker = fp.OilReturnPulseTracker()
+    tracker = orp.OilReturnPulseTracker()
     events: list[tuple[str, datetime]] = []
     runtimes: list[float | None] = []
     now, end = changes[0][0], _utc("2026-11-04T00:00:00Z")
@@ -412,15 +412,15 @@ def test_replay_over_48_recorded_hours_finds_every_logged_pulse(poll_seconds: in
             dhw_heating=current["dhw_heating"] == "1",
         ):
             events.append((event, now))
-            if event == fp.EVENT_STARTED:
+            if event == orp.EVENT_STARTED:
                 runtimes.append(tracker.pulse_runtime_minutes)
         now += timedelta(seconds=poll_seconds)
 
-    started = [t for e, t in events if e == fp.EVENT_STARTED]
+    started = [t for e, t in events if e == orp.EVENT_STARTED]
     assert len(started) == len(logged) + 1
     for pulse in logged:
         assert min(abs((s - pulse).total_seconds()) for s in started) <= 60
     kinds = [e for e, _ in events]
-    assert kinds.count(fp.EVENT_IMMINENT) == kinds.count(fp.EVENT_FINISHED) == len(started)
-    assert fp.EVENT_CANCELLED not in kinds
+    assert kinds.count(orp.EVENT_IMMINENT) == kinds.count(orp.EVENT_FINISHED) == len(started)
+    assert orp.EVENT_CANCELLED not in kinds
     assert all(r is not None and 59 <= r <= 61 for r in runtimes)
