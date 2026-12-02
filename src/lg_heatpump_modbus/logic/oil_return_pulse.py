@@ -52,7 +52,7 @@ the "imminent" and "finished" events.
 EVIDENCE. One unit (R290, HN1639HC NK0), seven days, 29 pulses. Other owners
 confirm that pulses occur on other units, but the trigger of 60.5 minutes in the
 band is not yet confirmed there. The function is therefore labelled single-unit
-and the integration ships it off by default.
+and the integration ships it off by default. Open points: lg-heatpump-modbus#8.
 """
 
 from __future__ import annotations
