@@ -51,6 +51,29 @@ def test_a_single_circuit_model_excludes_circuit_2() -> None:
     assert not DHW_DATAPOINTS & excluded
 
 
+def test_the_circuit_2_temperature_drop_follows_circuit_2() -> None:
+    """It is worked out from the circuit 2 outlet, so a one-circuit model leaves it out."""
+    assert not THERMA_V_SINGLE_CIRCUIT.serves("water_temperature_drop_circuit_2")
+    assert THERMA_V.serves("water_temperature_drop_circuit_2")
+    assert THERMA_V_HEATING_ONLY.serves("water_temperature_drop_circuit_2")
+
+
+#: Values the library works out from others, with the datapoints they need.
+DERIVED_FROM = {
+    "water_temperature_drop_circuit_2": ("water_outlet_temperature", "water_outlet_temperature_circuit_2"),
+    "water_temperature_difference": ("water_inlet_temperature", "water_outlet_temperature"),
+    "water_outlet_temperature_circuit_1": ("water_outlet_temperature",),
+}
+
+
+@pytest.mark.parametrize("model", MODELS.values(), ids=list(MODELS))
+@pytest.mark.parametrize("derived", DERIVED_FROM)
+def test_a_derived_value_is_served_only_where_its_inputs_are(model: ModelDefinition, derived: str) -> None:
+    """A model that drops an input must drop what is worked out from it."""
+    if model.serves(derived):
+        assert all(model.serves(name) for name in DERIVED_FROM[derived]), derived
+
+
 def test_a_heating_only_model_excludes_hot_water() -> None:
     assert DHW_DATAPOINTS <= THERMA_V_HEATING_ONLY.excluded_datapoints
 
