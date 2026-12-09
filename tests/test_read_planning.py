@@ -8,6 +8,7 @@ from lg_heatpump_modbus import (
     THERMA_V,
     THERMA_V_HEATING_ONLY,
     THERMA_V_SINGLE_CIRCUIT,
+    THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY,
     LgHeatPump,
 )
 
@@ -87,6 +88,28 @@ async def test_a_model_without_hot_water_never_reads_it(
     assert pump.controls.dhw_target_temperature is None
     assert pump.sensors.dhw_tank_temperature is None
     assert pump.switches.dhw is None
+
+
+async def test_a_single_circuit_model_without_hot_water_reads_neither(
+    unit: MockModbusUnit,
+) -> None:
+    pump = LgHeatPump(unit, model=THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY)
+
+    await pump.async_update()
+
+    for name in (
+        "target_temperature_circuit_2",
+        "dhw_target_temperature",
+        "dhw_tank_temperature",
+        "solar_collector_temperature",
+        "mixing_pump",
+    ):
+        assert pump.serves(name) is False, name
+    assert pump.serves("water_outlet_temperature") is True
+    assert pump.controls.target_temperature_circuit_2 is None
+    assert pump.controls.dhw_target_temperature is None
+    assert pump.sensors.dhw_tank_temperature is None
+    assert pump.sensors.water_outlet_temperature is not None
 
 
 async def test_excluded_datapoints_narrow_the_plan(unit: MockModbusUnit) -> None:

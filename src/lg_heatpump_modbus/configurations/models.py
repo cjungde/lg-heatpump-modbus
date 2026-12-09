@@ -160,11 +160,26 @@ THERMA_V_HEATING_ONLY = ModelDefinition(
     has_solar=True,
 )
 
+#: A single-circuit space-heating-only installation: no hot water tank, solar or mixing valve.
+THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY = ModelDefinition(
+    key="therma_v_single_circuit_heating_only",
+    name="LG Therma V (single circuit, heating only)",
+    circuits=1,
+    has_dhw=False,
+    has_solar=False,
+    has_mixing_valve=False,
+)
+
 #: Every model this library knows, keyed by :attr:`ModelDefinition.key`.
 MODELS: Mapping[str, ModelDefinition] = MappingProxyType(
     {
         model.key: model
-        for model in (THERMA_V, THERMA_V_SINGLE_CIRCUIT, THERMA_V_HEATING_ONLY)
+        for model in (
+            THERMA_V,
+            THERMA_V_SINGLE_CIRCUIT,
+            THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY,
+            THERMA_V_HEATING_ONLY,
+        )
     }
 )
 

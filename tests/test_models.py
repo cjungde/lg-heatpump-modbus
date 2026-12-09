@@ -9,6 +9,7 @@ from lg_heatpump_modbus import (
     THERMA_V,
     THERMA_V_HEATING_ONLY,
     THERMA_V_SINGLE_CIRCUIT,
+    THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY,
     LgHeatPump,
     ModelDefinition,
     get_model,
@@ -24,6 +25,7 @@ def test_every_model_is_registered_under_its_key() -> None:
     assert set(MODELS) == {
         "therma_v",
         "therma_v_single_circuit",
+        "therma_v_single_circuit_heating_only",
         "therma_v_heating_only",
     }
     for key, model in MODELS.items():
@@ -82,6 +84,18 @@ def test_supported_keeps_declaration_order() -> None:
     names = ("dhw_tank_temperature", "outdoor_temperature", "dhw_target_temperature")
 
     assert THERMA_V_HEATING_ONLY.supported(names) == ("outdoor_temperature",)
+
+
+def test_the_single_circuit_heating_only_model_excludes_everything_optional() -> None:
+    model = THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY
+
+    assert model.circuits == 1
+    assert not model.has_dhw
+    assert (
+        model.excluded_datapoints
+        >= CIRCUIT_2_DATAPOINTS | DHW_DATAPOINTS | SOLAR_DATAPOINTS | {"mixing_pump"}
+    )
+    assert MODELS["therma_v_single_circuit_heating_only"] is model
 
 
 def test_a_model_cannot_claim_three_circuits() -> None:

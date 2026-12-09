@@ -245,6 +245,7 @@ pump.serves("target_temperature_circuit_2")  # False
 | :-------- | :------: | :-------: | :---: | :----------: |
 | `therma_v` | 2 | ✔ | ✔ | ✔ |
 | `therma_v_single_circuit` | 1 | ✔ | | |
+| `therma_v_single_circuit_heating_only` | 1 | | | |
 | `therma_v_heating_only` | 2 | | ✔ | ✔ |
 
 Individual datapoints can be excluded on top of the model, for a unit that
