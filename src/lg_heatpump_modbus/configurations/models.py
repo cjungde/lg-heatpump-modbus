@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 #: Datapoints that only exist when the installation has a second water circuit.
+#: ``water_temperature_drop_circuit_2`` is not a register but is worked out from
+#: the circuit 2 outlet, so it goes where its input goes.
 CIRCUIT_2_DATAPOINTS: frozenset[str] = frozenset(
     {
         "water_outlet_temperature_circuit_2",
@@ -21,6 +23,7 @@ CIRCUIT_2_DATAPOINTS: frozenset[str] = frozenset(
         "target_temperature_circuit_2",
         "room_air_setpoint_circuit_2",
         "shift_in_auto_mode_circuit_2",
+        "water_temperature_drop_circuit_2",
     }
 )
 
