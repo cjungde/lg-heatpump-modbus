@@ -71,6 +71,17 @@ REFRIGERANT_DATAPOINTS: frozenset[str] = frozenset(
     }
 )
 
+#: Undocumented lifetime energy counters, only served by units known to have them.
+ENERGY_DATAPOINTS: frozenset[str] = frozenset(
+    {
+        "total_energy_usage",
+        "heating_energy_usage",
+        "cooling_energy_usage",
+        "dhw_energy_usage",
+        "total_heat_production",
+    }
+)
+
 
 @dataclass(frozen=True)
 class ModelDefinition:
@@ -100,6 +111,9 @@ class ModelDefinition:
     has_refrigerant_diagnostics: bool = True
     """Whether the unit publishes refrigerant-circuit diagnostics."""
 
+    has_energy_counters: bool = False
+    """Whether the unit publishes the undocumented lifetime energy counters."""
+
     aliases: tuple[str, ...] = field(default_factory=tuple)
     """Other marketing names that share this register map."""
 
@@ -124,6 +138,8 @@ class ModelDefinition:
             excluded |= BACKUP_HEATER_DATAPOINTS
         if not self.has_refrigerant_diagnostics:
             excluded |= REFRIGERANT_DATAPOINTS
+        if not self.has_energy_counters:
+            excluded |= ENERGY_DATAPOINTS
         return excluded
 
     def serves(self, datapoint: str) -> bool:
@@ -141,6 +157,24 @@ THERMA_V = ModelDefinition(
     name="LG Therma V",
     has_solar=True,
     aliases=("Therma V Monobloc", "Therma V Split", "Therma V R32"),
+)
+
+#: The full Therma V register map plus the undocumented lifetime energy counters.
+THERMA_V_ENERGY = ModelDefinition(
+    key="therma_v_energy",
+    name="LG Therma V (with energy counters)",
+    has_solar=True,
+    has_energy_counters=True,
+)
+
+#: A single-circuit Therma V with the undocumented lifetime energy counters.
+THERMA_V_SINGLE_CIRCUIT_ENERGY = ModelDefinition(
+    key="therma_v_single_circuit_energy",
+    name="LG Therma V (single circuit, with energy counters)",
+    circuits=1,
+    has_solar=False,
+    has_mixing_valve=False,
+    has_energy_counters=True,
 )
 
 #: A single-circuit installation without solar or a mixing valve.
@@ -176,6 +210,8 @@ MODELS: Mapping[str, ModelDefinition] = MappingProxyType(
         model.key: model
         for model in (
             THERMA_V,
+            THERMA_V_ENERGY,
+            THERMA_V_SINGLE_CIRCUIT_ENERGY,
             THERMA_V_SINGLE_CIRCUIT,
             THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY,
             THERMA_V_HEATING_ONLY,

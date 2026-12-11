@@ -27,6 +27,7 @@ from modbus_connection.model import (
     gauge as _gauge,
     integer as _integer,
     raw_register as _raw_register,
+    uint32 as _uint32,
 )
 
 from .exceptions import LgValueValidationError
@@ -44,6 +45,10 @@ CELSIUS = "°C"
 BAR = "bar"
 LITRES_PER_MINUTE = "L/min"
 HERTZ = "Hz"
+KILOWATT_HOURS = "kWh"
+
+#: Watt-hours to kilowatt-hours, for counters the heat pump reports in Wh.
+WH_TO_KWH = 0.001
 
 AnyField = RegisterField[Any] | CoilField | DiscreteInputField
 
@@ -211,6 +216,27 @@ def integer(
                 step=1,
                 digits=0,
                 unit=unit,
+            ),
+        ),
+    )
+
+
+def energy_counter(
+    address: int,
+    *,
+    description: str | None = None,
+) -> RegisterField[float]:
+    """Declare a read-only energy counter in kWh."""
+    field = _uint32(address, scale=WH_TO_KWH, unit=KILOWATT_HOURS)
+    return attach_metadata(
+        field,
+        DatapointMetadata(
+            value_kind="number",
+            description=description,
+            number=NumberMetadata(
+                step=step_from_digits(3),
+                digits=3,
+                unit=KILOWATT_HOURS,
             ),
         ),
     )

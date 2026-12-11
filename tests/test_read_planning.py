@@ -6,8 +6,10 @@ from modbus_connection.mock import MockModbusUnit
 
 from lg_heatpump_modbus import (
     THERMA_V,
+    THERMA_V_ENERGY,
     THERMA_V_HEATING_ONLY,
     THERMA_V_SINGLE_CIRCUIT,
+    THERMA_V_SINGLE_CIRCUIT_ENERGY,
     THERMA_V_SINGLE_CIRCUIT_HEATING_ONLY,
     LgHeatPump,
 )
@@ -30,6 +32,40 @@ async def test_full_poll_is_seven_block_reads(
         ("holding", 0, 10),  # every setpoint
         ("coil", 0, 6),  # every command
     ]
+
+
+async def test_energy_model_reads_counters_in_one_additional_block(
+    unit: MockModbusUnit,
+) -> None:
+    pump = LgHeatPump(unit, model=THERMA_V_ENERGY)
+
+    report = await pump.async_update_readings()
+
+    assert report.updated == ["sensors", "states", "energy"]
+    assert [
+        (event.register_type, event.address, event.count)
+        for event in unit.read_events
+        if event.address == 38
+    ] == [("input", 38, 14)]
+
+
+async def test_single_circuit_energy_model_reads_energy_not_circuit_two(
+    unit: MockModbusUnit,
+) -> None:
+    pump = LgHeatPump(unit, model=THERMA_V_SINGLE_CIRCUIT_ENERGY)
+
+    report = await pump.async_update()
+
+    assert "energy" in report.updated
+    assert pump.energy.total_energy_usage == 0.0
+    assert pump.sensors.water_outlet_temperature_circuit_2 is None
+    assert pump.controls.target_temperature_circuit_2 is None
+    holding = [
+        (event.address, event.count)
+        for event in unit.read_events
+        if event.register_type == "holding"
+    ]
+    assert holding == [(0, 5), (8, 2)]
 
 
 async def test_identity_is_read_once(pump: LgHeatPump, unit: MockModbusUnit) -> None:

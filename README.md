@@ -115,9 +115,23 @@ those that failed, so one unanswered block does not take the rest with it.
 | :-------- | :----------- | :------- |
 | `pump.info` | input register | Product information word |
 | `pump.sensors` | input registers | Temperatures, pressures, flow rate, compressor frequency, error code, energy state |
+| `pump.energy` | input registers | Optional lifetime energy counters (model-dependent) |
 | `pump.states` | discrete inputs | Pump, compressor, heater, defrost and fault flags |
 | `pump.controls` | holding registers | Operation mode, control method, water/room/hot-water setpoints, auto-mode shift |
 | `pump.switches` | coils | Power, hot water, silent mode, disinfection, emergency stop |
+
+### Lifetime energy counters
+
+The **LG Therma V (with energy counters)** model exposes optional lifetime
+energy totals through `pump.energy`. Select it with
+`model=THERMA_V_ENERGY`; for a one-circuit installation, use
+`model=THERMA_V_SINGLE_CIRCUIT_ENERGY`. The counters start at protocol input
+registers 38, 40, 42, 44 and 50. These counters are undocumented by LG. Other units may
+refuse or silently ignore the register block, which is reported as an
+energy-component failure without stopping the other readings. On a unit that
+silently ignores the block, every poll using this model waits for a request
+timeout. Only enable an energy model after verifying the counters on that unit.
+The default `THERMA_V` model does not read these counters.
 
 ## Register map
 

@@ -17,7 +17,7 @@ from modbus_connection import (
 from .configurations.models import DEFAULT_MODEL, ModelDefinition, get_model
 from .data_model import LgComponent
 from .logic import gate_flow_rate
-from .subsystems import Controls, DeviceInformation, Limits, Sensors, States, Switches
+from .subsystems import Controls, DeviceInformation, Energy, Limits, Sensors, States, Switches
 from .subsystems.limits import LIMIT_DATAPOINTS
 
 if TYPE_CHECKING:
@@ -80,6 +80,7 @@ class LgHeatPump:
         self.info = DeviceInformation(unit)
         self.sensors = Sensors(unit)
         self.states = States(unit)
+        self.energy = Energy(unit)
         self.controls = Controls(unit)
         self.switches = Switches(unit)
         self._served_limits: tuple[str, ...] = ()
@@ -88,6 +89,8 @@ class LgHeatPump:
         self._is_set_up = False
         for component in self.components:
             self._restrict(component)
+        if not self.model.has_energy_counters:
+            self._restrict(self.energy)
         self.debug = debug
 
     @property
@@ -101,9 +104,17 @@ class LgHeatPump:
             component.debug = value
 
     @property
+    def reading_components(self) -> tuple[str, ...]:
+        """Return the reading sub-systems in poll order."""
+        if self.model.has_energy_counters:
+            return (*READING_COMPONENTS, "energy")
+        return READING_COMPONENTS
+
+    @property
     def components(self) -> tuple[LgComponent, ...]:
         """Return every sub-system, identity first."""
-        return (self.info, self.sensors, self.states, self.controls, self.switches)
+        readings = tuple(getattr(self, name) for name in self.reading_components)
+        return (self.info, *readings, self.controls, self.switches)
 
     @property
     def component_names(self) -> tuple[str, ...]:
@@ -112,7 +123,7 @@ class LgHeatPump:
         ``limits`` is included only once a consumer has declared one of its
         datapoints served; an unserved limit would cost a timeout on every read.
         """
-        return ("info", *READING_COMPONENTS, *self._setting_components)
+        return ("info", *self.reading_components, *self._setting_components)
 
     @property
     def served_limits(self) -> tuple[str, ...]:
@@ -268,7 +279,7 @@ class LgHeatPump:
         """Refresh what the heat pump measures and reports."""
         if not self._is_set_up:
             await self._async_setup()
-        report = await self._async_poll(READING_COMPONENTS, UpdateReport())
+        report = await self._async_poll(self.reading_components, UpdateReport())
         self._notify(report)
         return report
 
@@ -284,7 +295,7 @@ class LgHeatPump:
         """Refresh every polled sub-system."""
         if not self._is_set_up:
             await self._async_setup()
-        report = await self._async_poll(READING_COMPONENTS, UpdateReport())
+        report = await self._async_poll(self.reading_components, UpdateReport())
         await self._async_poll(self._setting_components, report)
         self._notify(report)
         return report
