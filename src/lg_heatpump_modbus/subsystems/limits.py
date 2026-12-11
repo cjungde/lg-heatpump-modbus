@@ -6,7 +6,9 @@ in which of them they serve, and no two of three known units agree:
 * a 9 kW R290 (HM093HFX UB60 / HN1639HC NK0) serves none of them, measured on
   2026-10-03 and 2026-10-17: all three stay silent while holding 22 and coil 5
   answer in the same second;
-* a 12 kW unit serves holding 23;
+* a 12 kW unit serves holding 23 (an HM123HF, three-phase R290: writes of 40 to 60 %
+  were read back exactly and the compressor followed; not confirmed are what the
+  register reads while no limit is set, 0 or 100, and any value below 40);
 * the manual of an HM071HF UB40 lists coil 6 and holding 24, but not holding 23.
 
 An address a unit does not serve is **not refused, it is not answered at all**, so
@@ -19,23 +21,14 @@ trust a remembered answer is the consumer's policy; the library only asks.
 
 from __future__ import annotations
 
-from typing import Any
-
 from ..data_model import LgComponent, coil, gauge, integer
-from ..exceptions import LgValueValidationError
 
 PERCENT = "%"
 KILOWATT = "kW"
 
-#: The lowest modulation limit the manual allows; 0 switches the limit off.
+#: The lowest modulation limit the manual allows and the lowest one confirmed on hardware.
+#: What 0 or a value below it does on a unit has not been seen, so none is written.
 MIN_MODULATION_LIMIT = 40
-
-
-def _validate_modulation_limit(value: Any) -> Any:
-    """Allow 0 (no limit) or 40-100 %; the device clamps 1-39 without refusing."""
-    if 0 < float(value) < MIN_MODULATION_LIMIT:
-        raise LgValueValidationError(f"Value {value} is not 0 (no limit) or {MIN_MODULATION_LIMIT}-100 %")
-    return value
 
 
 #: The datapoints of :class:`Limits`, in probing order.
@@ -58,18 +51,22 @@ class Limits(LgComponent):
     register_ranges = ((23, 23), (24, 24))
     coil_ranges = ((6, 6),)
 
-    # not verified on hardware by the library authors; served by a 12 kW unit
+    # confirmed on an HM123HF (12 kW R290): 40-60 % written and read back exactly, the
+    # compressor follows. Not confirmed: what it reads without a limit (0 or 100), values below 40.
     compressor_modulation_limit = integer(
         23,
         signed=False,
         unit=PERCENT,
-        min_value=0,
+        min_value=MIN_MODULATION_LIMIT,
         max_value=100,
         writable=True,
-        validator=_validate_modulation_limit,
-        description="Maximum compressor modulation, 40-100 %; 0 means no limit",
+        description="Maximum compressor modulation, 40-100 %",
     )
-    """Maximum compressor modulation in percent, ``0`` when no limit is set."""
+    """Maximum compressor modulation in percent, written from 40 to 100.
+
+    Whatever the register holds is returned as read; what it holds while no limit is set
+    (0 or 100) has not been seen on a unit.
+    """
 
     # not verified on hardware; listed in the manual of an HM071HF UB40
     power_limit = gauge(
@@ -90,7 +87,7 @@ class Limits(LgComponent):
     """Whether the unit obeys :attr:`power_limit`; off means it runs unrestricted."""
 
     async def set_compressor_modulation_limit(self, value: int) -> None:
-        """Set the maximum compressor modulation (0 = no limit, else 40-100 %)."""
+        """Set the maximum compressor modulation, 40-100 %."""
         await self.write("compressor_modulation_limit", value)
 
     async def set_power_limit(self, value: float) -> None:

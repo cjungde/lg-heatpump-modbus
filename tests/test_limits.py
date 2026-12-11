@@ -172,8 +172,8 @@ async def test_setting_the_served_limits_again_replaces_them(pump: LgHeatPump, l
     assert _limit_reads(limited) == []
 
 
-@pytest.mark.parametrize("value", [0, 40, 75, 100])
-async def test_modulation_limit_accepts_off_and_40_to_100(
+@pytest.mark.parametrize("value", [40, 41, 60, 75, 100])
+async def test_modulation_limit_accepts_40_to_100(
     pump: LgHeatPump, limited: MockModbusUnit, value: int
 ) -> None:
     pump.set_served_limits(["compressor_modulation_limit"])
@@ -183,8 +183,8 @@ async def test_modulation_limit_accepts_off_and_40_to_100(
     assert limited.holding[23] == value
 
 
-@pytest.mark.parametrize("value", [1, 39, 101, -1])
-async def test_modulation_limit_rejects_the_gap_and_the_ends(
+@pytest.mark.parametrize("value", [0, 1, 39, 101, -1])
+async def test_modulation_limit_rejects_zero_and_what_is_not_40_to_100(
     pump: LgHeatPump, limited: MockModbusUnit, value: int
 ) -> None:
     pump.set_served_limits(["compressor_modulation_limit"])
@@ -223,3 +223,16 @@ def test_metadata_describes_every_limit(pump: LgHeatPump) -> None:
         assert metadata.description
     assert full.require_metadata_for("power_limit").number.unit == "kW"
     assert full.require_metadata_for("compressor_modulation_limit").number.max_value == 100
+    assert full.require_metadata_for("compressor_modulation_limit").number.min_value == 40
+
+
+async def test_a_modulation_limit_the_unit_reports_as_zero_is_read_as_it_is(
+    pump: LgHeatPump, limited: MockModbusUnit
+) -> None:
+    """Writes are limited to 40-100, reading is not: what a unit holds is shown."""
+    limited.holding[23] = 0
+    pump.set_served_limits(["compressor_modulation_limit"])
+
+    await pump.limits.async_update(notify=False)
+
+    assert pump.limits.compressor_modulation_limit == 0
