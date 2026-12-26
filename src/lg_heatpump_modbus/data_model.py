@@ -42,6 +42,10 @@ from .metadata import (
 )
 
 CELSIUS = "°C"
+
+#: A temperature input without a sensor reads about -65 °C (-64.6 and -64.9 have been
+#: seen). No water, air or refrigerant temperature of a heat pump gets below this.
+NO_TEMPERATURE_SENSOR_BELOW = -60.0
 BAR = "bar"
 LITRES_PER_MINUTE = "L/min"
 HERTZ = "Hz"
@@ -170,8 +174,12 @@ def temperature(
     writable: bool = False,
     description: str | None = None,
 ) -> RegisterField[float]:
-    """Declare a signed temperature register in degrees Celsius."""
-    return gauge(
+    """Declare a signed temperature register in degrees Celsius.
+
+    A read-only temperature decodes as ``None`` while no sensor is connected, see
+    :data:`NO_TEMPERATURE_SENSOR_BELOW`. ``debug`` shows the raw reading.
+    """
+    field = gauge(
         address,
         scale,
         signed=True,
@@ -182,6 +190,14 @@ def temperature(
         writable=writable,
         description=description,
     )
+    if writable:
+        return field
+    return _MaskedField(field, hides=_is_no_temperature_sensor)
+
+
+def _is_no_temperature_sensor(value: float) -> bool:
+    """Return whether a decoded temperature is the reading of a missing sensor."""
+    return value < NO_TEMPERATURE_SENSOR_BELOW
 
 
 def integer(
@@ -242,13 +258,14 @@ def energy_counter(
     )
 
 
-class _SentinelMaskedField[T](RegisterField[T]):
-    """Wrap a field, hiding one sentinel decoded value as ``None``.
+class _MaskedField[T](RegisterField[T]):
+    """Wrap a field, hiding decoded values that are no measurement as ``None``.
 
     Some LG registers report a fixed dummy reading (e.g. 300.0 °C for
     ``solar_collector_temperature`` when no solar collector is fitted) instead
     of refusing the read outright. Decoded as-is, that dummy value looks like
-    a real measurement, so this masks it to ``None`` once decoded.
+    a real measurement, so this masks it to ``None`` once decoded. ``hides``
+    decides which values those are; wrapping a masked field adds to what it hides.
 
     The address, metadata, read planning and write behaviour are all
     delegated to the wrapped field unchanged; only ``__get__`` is affected.
@@ -257,10 +274,12 @@ class _SentinelMaskedField[T](RegisterField[T]):
     library bug while diagnosing a device.
     """
 
-    def __init__(self, inner: RegisterField[T], *, sentinel: T) -> None:
+    def __init__(
+        self, inner: RegisterField[T], *, hides: Callable[[T], bool]
+    ) -> None:
         self.__dict__.update(inner.__dict__)
         self._inner = inner
-        self._sentinel = sentinel
+        self._hides = hides
 
     def __set_name__(self, owner: type, name: str) -> None:
         super().__set_name__(owner, name)
@@ -270,9 +289,15 @@ class _SentinelMaskedField[T](RegisterField[T]):
         if obj is None:
             return self
         value = super().__get__(obj, objtype)
-        if value == self._sentinel and not getattr(obj, "debug", False):
-            return None
-        return value
+        if value is None or getattr(obj, "debug", False):
+            return value
+        return None if self._is_hidden(value) else value
+
+    def _is_hidden(self, value: T) -> bool:
+        """Return whether this field, or a masked field it wraps, hides ``value``."""
+        if self._hides(value):
+            return True
+        return isinstance(self._inner, _MaskedField) and self._inner._is_hidden(value)
 
     def decode(self, words: list[int], scale_exponent: int | None = None) -> Any:
         return self._inner.decode(words, scale_exponent)
@@ -284,10 +309,10 @@ class _SentinelMaskedField[T](RegisterField[T]):
 def hide_sentinel[T](field: RegisterField[T], *, sentinel: T) -> RegisterField[T]:
     """Mask ``field``'s decoded value as ``None`` when it equals ``sentinel``.
 
-    See :class:`_SentinelMaskedField` for the reasoning and the ``debug``
+    See :class:`_MaskedField` for the reasoning and the ``debug``
     escape hatch.
     """
-    return _SentinelMaskedField(field, sentinel=sentinel)
+    return _MaskedField(field, hides=lambda value: value == sentinel)
 
 
 def raw_register(
@@ -381,7 +406,7 @@ class LgComponent(Component):
     resolved the field to.
     """
 
-    #: When set, a field wrapped with :func:`hide_sentinel` returns its raw,
+    #: When set, a masked field (:func:`hide_sentinel`, :func:`temperature`) returns its raw,
     #: unmasked value instead of ``None``. Set through
     #: :attr:`~lg_heatpump_modbus.heatpump.LgHeatPump.debug` rather than here
     #: directly, so every sub-system stays in sync.

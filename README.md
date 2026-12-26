@@ -200,7 +200,9 @@ across the heat exchanger.
 `solar_collector_temperature` reads as `None` when no solar collector is
 fitted: the heat pump reports a fixed dummy value of 300.0 °C instead of
 refusing the read, and that sentinel is masked. Set `pump.debug = True` to
-see the raw 300.0 °C reading instead, e.g. while diagnosing a device.
+see the raw 300.0 °C reading instead, e.g. while diagnosing a device. Any
+temperature input without a sensor connected reads about -65 °C and is masked the
+same way.
 
 ### Holding registers (FC03 read, FC06 write)
 

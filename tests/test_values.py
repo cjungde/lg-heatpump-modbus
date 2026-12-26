@@ -69,6 +69,54 @@ async def test_solar_collector_temperature_hides_the_no_sensor_sentinel(
     assert pump.sensors.solar_collector_temperature is None
 
 
+TEMPERATURE_INPUTS = {
+    "water_inlet_temperature": 2,
+    "water_outlet_temperature": 3,
+    "backup_heater_outlet_temperature": 4,
+    "dhw_tank_temperature": 5,
+    "solar_collector_temperature": 6,
+    "room_air_temperature_circuit_1": 7,
+    "water_outlet_temperature_circuit_2": 9,
+    "room_air_temperature_circuit_2": 10,
+    "outdoor_temperature": 12,
+}
+
+
+@pytest.mark.parametrize("raw", [-649, -646])
+@pytest.mark.parametrize(("attribute", "address"), TEMPERATURE_INPUTS.items())
+async def test_a_temperature_without_a_sensor_has_no_value(
+    pump: LgHeatPump, unit: MockModbusUnit, attribute: str, address: int, raw: int
+) -> None:
+    unit.input[address] = 0x10000 + raw
+
+    await pump.sensors.async_update()
+
+    assert getattr(pump.sensors, attribute) is None
+
+    pump.debug = True
+    assert getattr(pump.sensors, attribute) == raw / 10
+
+
+async def test_a_very_cold_day_is_still_a_measurement(
+    pump: LgHeatPump, unit: MockModbusUnit
+) -> None:
+    unit.input[12] = 0x10000 - 450
+
+    await pump.sensors.async_update()
+
+    assert pump.sensors.outdoor_temperature == -45.0
+
+
+async def test_the_circuit_2_drop_needs_a_circuit_2_sensor(
+    pump: LgHeatPump, unit: MockModbusUnit
+) -> None:
+    unit.input[9] = 0x10000 - 649
+
+    await pump.sensors.async_update()
+
+    assert pump.sensors.water_temperature_drop_circuit_2 is None
+
+
 async def test_sensor_enum_and_derived_values(pump: LgHeatPump) -> None:
     await pump.sensors.async_update()
 
